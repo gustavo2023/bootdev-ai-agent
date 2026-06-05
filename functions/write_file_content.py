@@ -2,7 +2,7 @@ import os
 from google.genai import types
 
 schema_write_file = types.FunctionDeclaration(
-    name="write_file",
+    name="write_file_content",
     description="Writes content to a specified file relative to the working directory, creating the file if it does not exist and overwriting it if it does",
     parameters=types.Schema(
         type=types.Type.OBJECT,
@@ -21,7 +21,7 @@ schema_write_file = types.FunctionDeclaration(
 )
 
 
-def write_file(working_directory: str, file_path: str, content: str) -> str:
+def write_file_content(working_directory: str, file_path: str, content: str) -> str:
     try:
         abs_path = os.path.abspath(working_directory)
         target_file = os.path.normpath(os.path.join(abs_path, file_path))
