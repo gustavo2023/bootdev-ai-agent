@@ -1,4 +1,5 @@
 import os
+import sys
 import argparse
 from dotenv import load_dotenv
 from google import genai
@@ -26,37 +27,50 @@ messages: list[types.Content] = [
     types.Content(role="user", parts=[types.Part(text=args.user_prompt)])
 ]
 
-response = client.models.generate_content(
-    model=MODEL_NAME,
-    contents=messages,
-    config=types.GenerateContentConfig(
-        tools=[available_functions], system_instruction=system_prompt
-    ),
-)
+MAX_ITERATIONS = 20
+for i in range(MAX_ITERATIONS):
+    response = client.models.generate_content(
+        model=MODEL_NAME,
+        contents=messages,
+        config=types.GenerateContentConfig(
+            tools=[available_functions], system_instruction=system_prompt
+        ),
+    )
 
-if response.usage_metadata is None:
-    raise RuntimeError("Response is missing usage metadata.")
+    if response.usage_metadata is None:
+        raise RuntimeError("Response is missing usage metadata.")
 
-if args.verbose:
-    print("User prompt: ", args.user_prompt)
-    print("Prompt tokens: ", response.usage_metadata.prompt_token_count)
-    print("Response tokens: ", response.usage_metadata.candidates_token_count)
+    if args.verbose:
+        print("User prompt: ", args.user_prompt)
+        print("Prompt tokens: ", response.usage_metadata.prompt_token_count)
+        print("Response tokens: ", response.usage_metadata.candidates_token_count)
 
-if response.function_calls:
-    function_results = []
-    for function_call in response.function_calls:
-        function_call_result = call_function(function_call, verbose=args.verbose)
+    if response.candidates:
+        for candidate in response.candidates:
+            if candidate.content:
+                messages.append(candidate.content)
 
-        if not function_call_result.parts:
-            raise Exception("Function call result has empty parts list.")
-        if function_call_result.parts[0].function_response is None:
-            raise Exception("Function response is None.")
-        if function_call_result.parts[0].function_response.response is None:
-            raise Exception("Response field in function response is None.")
+    if response.function_calls:
+        function_results = []
+        for function_call in response.function_calls:
+            function_call_result = call_function(function_call, verbose=args.verbose)
 
-        function_results.append(function_call_result.parts[0])
+            if not function_call_result.parts:
+                raise Exception("Function call result has empty parts list.")
+            if function_call_result.parts[0].function_response is None:
+                raise Exception("Function response is None.")
+            if function_call_result.parts[0].function_response.response is None:
+                raise Exception("Response field in function response is None.")
 
-        if args.verbose:
-            print(f"-> {function_call_result.parts[0].function_response.response}")
-else:
-    print(response.text)
+            function_results.append(function_call_result.parts[0])
+
+            if args.verbose:
+                print(f"-> {function_call_result.parts[0].function_response.response}")
+
+        messages.append(types.Content(role="user", parts=function_results))
+    else:
+        print(response.text)
+        sys.exit(0)
+
+print("Maximum iterations reached without a final response.")
+sys.exit(1)
